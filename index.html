@@ -434,7 +434,7 @@ function timeOutMs(){
 // Unless someone typed a different time out (or is editing), a rental starts the moment Send Out is pressed.
 function formOutMs(){ return (form.timeManual || form.editing) ? timeOutMs() : Date.now(); }
 // Due time is rounded UP to the whole minute, so guests never come back short.
-const dueFrom = (outAt, mins) => Math.ceil((outAt + mins*60000) / 60000) * 60000;
+const dueFrom = (outAt, mins) => outAt + mins*60000;   // clock starts the second Send Out is pressed: full time, to the second
 function updateDuePreview(){
   const mins = chosenMinutes();
   $("duePreview").innerHTML = mins > 0
