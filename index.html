@@ -108,6 +108,12 @@
   .wrname{font-weight:700;font-size:16px}
   .wrsub{font-size:13px;color:var(--muted)}
   .wrsub .warn{color:#b77a00;font-weight:700}
+  .wrbtns{display:flex;gap:6px;align-items:center}
+  .wrx{width:34px;height:34px;border-radius:8px;border:1px solid var(--line);background:#fff;color:var(--muted);font-size:15px;cursor:pointer}
+  .wrx:hover{background:#fdecec;color:#c62828;border-color:#f3b4b4}
+  .wrremoved{margin-top:6px}
+  .wrrow.removed{opacity:.6;background:#f6f7f9}
+  .wrbtn.ghost{background:#fff;color:var(--ink);border:1px solid var(--line)}
   .wrbtn{padding:9px 14px;font-weight:700;border-radius:8px;border:0;background:var(--ink);color:#fff;cursor:pointer;white-space:nowrap}
   .hm{display:flex;align-items:center;gap:8px}
   .hm span{font-weight:700;color:var(--muted)}
@@ -326,7 +332,8 @@ const DURATIONS = {
 const WARN_MIN = 15;           // turns yellow at 15 minutes left
 const KEY = "lasOlasRentalBoard.v1";
 
-let state = { active:[], log:[], waverez:[], boatMap:{} };
+let state = { active:[], log:[], waverez:[], boatMap:{}, wrHidden:{} };
+let showRemoved = false;
 let form = { type:"boat", dur:60, paid:false, editing:null };
 let filter = "all";
 let store;                      // putActive / delActive / putLog / delLog / clearLog
@@ -340,8 +347,8 @@ function setConn(kind){
 }
 function localStore(){
   const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {active:[],log:[]}; } catch { return {active:[],log:[]}; } };
-  const write = () => { try { localStorage.setItem(KEY, JSON.stringify({active:state.active, log:state.log, boatMap:state.boatMap})); } catch {} };
-  const s = read(); state.active = s.active || []; state.log = s.log || []; state.boatMap = s.boatMap || {};
+  const write = () => { try { localStorage.setItem(KEY, JSON.stringify({active:state.active, log:state.log, boatMap:state.boatMap, wrHidden:state.wrHidden})); } catch {} };
+  const s = read(); state.active = s.active || []; state.log = s.log || []; state.boatMap = s.boatMap || {}; state.wrHidden = s.wrHidden || {};
   window.addEventListener("storage", () => { const s = read(); state.active = s.active||[]; state.log = s.log||[]; render(); renderForm(); });
   const done = () => { write(); render(); renderForm(); };
   setConn("local");
@@ -352,6 +359,8 @@ function localStore(){
     delLog: id => { state.log = state.log.filter(x => x.id!==id); done(); },
     clearLog: () => { state.log = []; done(); },
     setBoatMap: m => { state.boatMap = m; done(); },
+    hideWR: id => { state.wrHidden = { ...state.wrHidden, [id]: Date.now() }; done(); },
+    unhideWR: ids => { const h = { ...state.wrHidden }; ids.forEach(i => delete h[i]); state.wrHidden = h; done(); },
   };
 }
 let fb = null;
@@ -374,6 +383,7 @@ function firebaseStore(){
     state.log = Object.values(v.log || {}).sort((a,b) => a.inAt - b.inAt);
     state.waverez = Object.values(v.waverez || {});
     state.boatMap = (v.settings && v.settings.boatMap) || {};
+    state.wrHidden = (v.settings && v.settings.wrHidden) || {};
     if (first) { first = false; markOverdueSeen(); }
     render(); renderForm();
   }, e => { setConn("offline"); console.error(e); });
@@ -385,6 +395,8 @@ function firebaseStore(){
     delLog: id => remove(ref(db, `${ROOT}/log/${id}`)).catch(fail),
     clearLog: () => remove(ref(db, `${ROOT}/log`)).catch(fail),
     setBoatMap: m => set(ref(db, `${ROOT}/settings/boatMap`), m).catch(fail),
+    hideWR: id => set(ref(db, `${ROOT}/settings/wrHidden/${id}`), Date.now()).catch(fail),
+    unhideWR: ids => Promise.all(ids.map(i => remove(ref(db, `${ROOT}/settings/wrHidden/${i}`)))).catch(fail),
   };
 }
 
@@ -581,19 +593,31 @@ function renderWR(now){
   const usedIds = new Set(state.active.concat(state.log).map(r => r.wrId).filter(Boolean));
   const usedKeys = new Set(state.waverez.filter(b => usedIds.has(b.id)).map(sameKey));
   const cancelledKeys = new Set(state.waverez.filter(b => b.cancelled).map(sameKey));
+  // Bookings staff removed by hand (also hides other copies of the same reservation).
+  const hiddenKeys = new Set(state.waverez.filter(b => state.wrHidden[b.id]).map(sameKey));
   const seen = new Set();
-  const list = state.waverez
+  const todays = state.waverez
     .filter(b => b.startAt && new Date(b.startAt).toDateString()===today)
     .filter(b => !b.cancelled && !usedKeys.has(sameKey(b)) && !cancelledKeys.has(sameKey(b)))
     .sort((a,b) => (b.updatedAt||0) - (a.updatedAt||0))                    // newest copy wins
     .filter(b => { const k = sameKey(b); if (seen.has(k)) return false; seen.add(k); return true; })
     .sort((a,b) => a.startAt - b.startAt);
+  const list = todays.filter(b => !hiddenKeys.has(sameKey(b)));
+  const removed = todays.filter(b => hiddenKeys.has(sameKey(b)));
   $("wrCount").textContent = list.length ? `(${list.length} waiting)` : "";
+  const removedHtml = !removed.length ? "" : `<div class="wrremoved">
+      <button class="linkbtn" data-act="wrtoggle" type="button">${showRemoved ? "Hide" : "Show"} removed (${removed.length})</button>
+      ${showRemoved ? removed.map(b => `<div class="wrrow removed">
+        <div class="wrtime">${fmtTime(b.startAt)}</div>
+        <div><div class="wrname">${esc(b.name)}</div><div class="wrsub">${esc(wrInfo(b).label)} · ${fmtMins(b.minutes||0)}</div></div>
+        <button class="wrbtn ghost" data-act="wrrestore" data-id="${esc(b.id)}">↩ Put back</button>
+      </div>`).join("") : ""}
+    </div>`;
   if (!state.waverez.length) {
     $("wrList").innerHTML = `<div class="empty">No WaveRez bookings yet. New bookings show up here automatically once WaveRez is connected.</div>`;
     return;
   }
-  if (!list.length) { $("wrList").innerHTML = `<div class="empty">No more WaveRez bookings waiting today.</div>`; return; }
+  if (!list.length) { $("wrList").innerHTML = `<div class="empty">No more WaveRez bookings waiting today.</div>` + removedHtml; return; }
   $("wrList").innerHTML = list.map(b => {
     const info = wrInfo(b);
     const soon = b.startAt - now < 30*60000;
@@ -604,9 +628,12 @@ function renderWR(now){
         <div class="wrname">${esc(b.name)}</div>
         <div class="wrsub">${esc(info.label)}${needsMatch?` · <span class="warn">pick color at send-out</span>`:""} · ${fmtMins(b.minutes||0)} · ${b.paid?"✅ Paid":"Unpaid"}${b.phone?" · "+esc(b.phone):""}</div>
       </div>
-      <button class="wrbtn" data-act="wrsend" data-id="${esc(b.id)}">Send Out ›</button>
+      <div class="wrbtns">
+        <button class="wrbtn" data-act="wrsend" data-id="${esc(b.id)}">Send Out ›</button>
+        <button class="wrx" data-act="wrremove" data-id="${esc(b.id)}" title="Remove this reservation from the list">✕</button>
+      </div>
     </div>`;
-  }).join("");
+  }).join("") + removedHtml;
 }
 
 // Fill the Send Out form from a WaveRez booking.
@@ -783,6 +810,18 @@ document.body.addEventListener("click", e => {
     delete l.inAt;
     store.putActive(l);
     store.delLog(id);
+  }
+  if (act==="wrtoggle") { showRemoved = !showRemoved; render(); return; }
+  if (act==="wrremove") {
+    const b = state.waverez.find(x => String(x.id)===id);
+    if (b && confirm(`Remove ${b.name || "this reservation"} (${fmtTime(b.startAt)}) from today's WaveRez bookings?\n\nThis only hides it on the board. It doesn't cancel anything in WaveRez, and you can put it back under "Show removed".`)) store.hideWR(b.id);
+    return;
+  }
+  if (act==="wrrestore") {
+    const b = state.waverez.find(x => String(x.id)===id); if (!b) return;
+    const k = `${(b.name||"").trim().toLowerCase()}|${b.startAt}|${(b.resource||"").toLowerCase()}`;
+    const ids = state.waverez.filter(x => state.wrHidden[x.id] && `${(x.name||"").trim().toLowerCase()}|${x.startAt}|${(x.resource||"").toLowerCase()}`===k).map(x => x.id);
+    store.unhideWR(ids); return;
   }
   if (act==="wrsend") { const b = state.waverez.find(x => String(x.id)===id); if (b) openSendDialog(b); return; }
   if (act==="edit") startEdit(r);
