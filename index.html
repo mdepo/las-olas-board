@@ -6,7 +6,7 @@
 <title>Rental Board</title>
 <style>
   :root{
-    --purple:#7b3fbf; --purple-soft:#f1e8fb; --purple-dark:#5a2a91;
+    --purple:#e0438f; --purple-soft:#fde8f2; --purple-dark:#b02a6d;   /* boat cards (pink) */
     --blue:#1f74d1; --blue-soft:#e6f0fc; --blue-dark:#155499;
     --ok:#1e9e5a; --warn:#e8a317; --bad:#d93636;
     --ink:#1c2330; --muted:#667085; --line:#e3e7ee; --bg:#f6f8fb; --card:#fff;
@@ -431,10 +431,14 @@ function timeOutMs(){
   const d = new Date(); d.setHours(h,m,0,0);
   return d.getTime();
 }
+// Unless someone typed a different time out (or is editing), a rental starts the moment Send Out is pressed.
+function formOutMs(){ return (form.timeManual || form.editing) ? timeOutMs() : Date.now(); }
+// Due time is rounded UP to the whole minute, so guests never come back short.
+const dueFrom = (outAt, mins) => Math.ceil((outAt + mins*60000) / 60000) * 60000;
 function updateDuePreview(){
   const mins = chosenMinutes();
   $("duePreview").innerHTML = mins > 0
-    ? `Due back at <b>${fmtTime(timeOutMs() + mins*60000)}</b> (${fmtMins(mins)})`
+    ? `Due back at <b>${fmtTime(dueFrom(formOutMs(), mins))}</b> (${fmtMins(mins)})${(form.timeManual||form.editing) ? "" : " · starts when you press Send Out"}`
     : `<span class="late-txt">Enter a rental time</span>`;
 }
 function nowHHMM(){ const d=new Date(); return String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0"); }
@@ -464,6 +468,7 @@ document.querySelector(".paid-toggle").onclick = e => {
   form.paid = b.dataset.paid==="1"; renderForm();
 };
 ["cHours","cMins","timeOut"].forEach(id => $(id).addEventListener("input", updateDuePreview));
+$("timeOut").addEventListener("input", () => { form.timeManual = true; updateDuePreview(); });
 $("cancelEdit").onclick = resetForm;
 
 $("form").onsubmit = e => {
@@ -478,11 +483,11 @@ $("form").onsubmit = e => {
     const q = Math.max(1, parseInt($("qty").value)||1);
     equipment = (q>1 ? q+"× " : "") + $("paddleItem").value + (q>1 ? "s" : "");
   }
-  const outAt = timeOutMs();
+  const outAt = formOutMs();
   const rec = {
     name: $("name").value.trim(), phone: $("phone").value.trim(),
     type: form.type, equipment, paddleItem: $("paddleItem").value, qty: parseInt($("qty").value)||1,
-    minutes: mins, durKey: form.dur, outAt, dueAt: outAt + mins*60000, paid: form.paid,
+    minutes: mins, durKey: form.dur, outAt, dueAt: dueFrom(outAt, mins), paid: form.paid,
     ...(form.wrId ? { wrId: form.wrId } : {})
   };
   const id = form.editing || (Date.now().toString(36) + Math.random().toString(36).slice(2,6));
@@ -711,7 +716,7 @@ $("sdSend").onclick = () => {
   store.putActive({
     id: newId(), name: sd.b.name || "Guest", phone: sd.b.phone || "", type: sd.info.type, equipment, ...extra,
     minutes: mins, durKey: presets.includes(mins) ? mins : "custom",
-    outAt, dueAt: outAt + mins*60000, paid: sd.paid, wrId: sd.b.id
+    outAt, dueAt: dueFrom(outAt, mins), paid: sd.paid, wrId: sd.b.id
   });
   $("sendDialog").close();
 };
@@ -879,6 +884,8 @@ function beep(){
 /* ---------- tick ---------- */
 function tick(){
   $("clock").textContent = new Date().toLocaleTimeString([], {hour:"numeric", minute:"2-digit", second:"2-digit"});
+  // Keep the Time Out box on the current time until someone changes it by hand.
+  if (!form.timeManual && !form.editing && $("timeOut").value !== nowHHMM()) { $("timeOut").value = nowHHMM(); updateDuePreview(); }
   render();
 }
 /* ---------- password screen ---------- */
