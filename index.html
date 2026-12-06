@@ -101,6 +101,16 @@
   #gate{position:fixed;inset:0;z-index:50;background:linear-gradient(160deg,#0d3b66,#1f74d1);display:flex;align-items:center;justify-content:center;padding:20px}
   .gatebox{background:#fff;border-radius:16px;padding:28px;width:min(340px,100%);text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.3)}
   .lockbtn{margin-top:4px;background:none;border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:6px;font-size:12px;padding:2px 8px;cursor:pointer}
+  .wrrow{display:grid;grid-template-columns:70px 1fr auto;gap:12px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-left:6px solid var(--blue);border-radius:10px;margin-bottom:8px;background:#fff}
+  .wrrow.boat{border-left-color:var(--purple)}
+  .wrrow.upcoming-soon{background:#fffbea}
+  .wrtime{font-weight:800;font-size:16px}
+  .wrname{font-weight:700;font-size:16px}
+  .wrsub{font-size:13px;color:var(--muted)}
+  .wrsub .warn{color:#b77a00;font-weight:700}
+  .wrbtn{padding:9px 14px;font-weight:700;border-radius:8px;border:0;background:var(--ink);color:#fff;cursor:pointer;white-space:nowrap}
+  .maprow{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+  .maprow select{padding:8px;font-size:15px}
   .timebtn{font:inherit;font-weight:700;color:var(--ink);background:#fff;border:1px dashed #9aa6b8;border-radius:6px;padding:1px 5px;cursor:pointer}
   .timebtn:hover{border-color:var(--ink)}
   dialog{border:0;border-radius:14px;padding:20px;width:min(340px,90vw);box-shadow:0 20px 50px rgba(0,0,0,.25)}
@@ -173,6 +183,14 @@
 
   <!-- ===== Board ===== -->
   <section>
+    <div class="panel" style="margin-bottom:20px">
+      <div class="board-head">
+        <h2>Today's WaveRez bookings <span id="wrCount" style="color:var(--muted);font-weight:500"></span></h2>
+        <button class="linkbtn" id="wrSettingsBtn" type="button">⚙ Match WaveRez boats to colors</button>
+      </div>
+      <div id="wrList"></div>
+    </div>
+
     <div class="panel">
       <div class="board-head">
         <h2>Boat fleet</h2>
@@ -215,6 +233,16 @@
   </form>
 </div>
 
+<dialog id="mapDialog" style="width:min(460px,92vw)">
+  <h3 style="margin:0 0 4px">Match WaveRez boats to colors</h3>
+  <div style="color:var(--muted);font-size:14px">Pick which of your boats each WaveRez name is. Everyone's board uses this.</div>
+  <div id="mapRows" style="margin-top:10px;max-height:60vh;overflow:auto"></div>
+  <div class="actions" style="margin-top:16px">
+    <button type="button" id="mapCancel">Cancel</button>
+    <button type="button" id="mapSave" class="checkin">Save</button>
+  </div>
+</dialog>
+
 <dialog id="timeDialog">
   <h3 style="margin:0 0 4px">Change time out</h3>
   <div id="tdName" style="color:var(--muted);font-size:14px"></div>
@@ -248,7 +276,7 @@ const DURATIONS = {
 const WARN_MIN = 15;           // turns yellow at 15 minutes left
 const KEY = "lasOlasRentalBoard.v1";
 
-let state = { active:[], log:[] };
+let state = { active:[], log:[], waverez:[], boatMap:{} };
 let form = { type:"boat", dur:60, paid:false, editing:null };
 let filter = "all";
 let store;                      // putActive / delActive / putLog / delLog / clearLog
@@ -262,8 +290,8 @@ function setConn(kind){
 }
 function localStore(){
   const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {active:[],log:[]}; } catch { return {active:[],log:[]}; } };
-  const write = () => { try { localStorage.setItem(KEY, JSON.stringify({active:state.active, log:state.log})); } catch {} };
-  const s = read(); state.active = s.active || []; state.log = s.log || [];
+  const write = () => { try { localStorage.setItem(KEY, JSON.stringify({active:state.active, log:state.log, boatMap:state.boatMap})); } catch {} };
+  const s = read(); state.active = s.active || []; state.log = s.log || []; state.boatMap = s.boatMap || {};
   window.addEventListener("storage", () => { const s = read(); state.active = s.active||[]; state.log = s.log||[]; render(); renderForm(); });
   const done = () => { write(); render(); renderForm(); };
   setConn("local");
@@ -273,6 +301,7 @@ function localStore(){
     putLog: r => { state.log = state.log.filter(x => x.id!==r.id).concat([r]); done(); },
     delLog: id => { state.log = state.log.filter(x => x.id!==id); done(); },
     clearLog: () => { state.log = []; done(); },
+    setBoatMap: m => { state.boatMap = m; done(); },
   };
 }
 let fb = null;
@@ -293,6 +322,8 @@ function firebaseStore(){
     const v = snap.val() || {};
     state.active = Object.values(v.active || {});
     state.log = Object.values(v.log || {}).sort((a,b) => a.inAt - b.inAt);
+    state.waverez = Object.values(v.waverez || {});
+    state.boatMap = (v.settings && v.settings.boatMap) || {};
     if (first) { first = false; markOverdueSeen(); }
     render(); renderForm();
   }, e => { setConn("offline"); console.error(e); });
@@ -303,6 +334,7 @@ function firebaseStore(){
     putLog: r => set(ref(db, `${ROOT}/log/${r.id}`), r).catch(fail),
     delLog: id => remove(ref(db, `${ROOT}/log/${id}`)).catch(fail),
     clearLog: () => remove(ref(db, `${ROOT}/log`)).catch(fail),
+    setBoatMap: m => set(ref(db, `${ROOT}/settings/boatMap`), m).catch(fail),
   };
 }
 
@@ -400,7 +432,8 @@ $("form").onsubmit = e => {
   const rec = {
     name: $("name").value.trim(), phone: $("phone").value.trim(),
     type: form.type, equipment, paddleItem: $("paddleItem").value, qty: parseInt($("qty").value)||1,
-    minutes: mins, durKey: form.dur, outAt, dueAt: outAt + mins*60000, paid: form.paid
+    minutes: mins, durKey: form.dur, outAt, dueAt: outAt + mins*60000, paid: form.paid,
+    ...(form.wrId ? { wrId: form.wrId } : {})
   };
   const id = form.editing || (Date.now().toString(36) + Math.random().toString(36).slice(2,6));
   beeped.delete(id);
@@ -465,8 +498,102 @@ function render(){
   }).join("") : `<div class="empty">Nothing out right now.</div>`;
 
   renderLog();
+  renderWR(now);
   beepIfNeeded(now);
 }
+
+/* ---------- WaveRez bookings ---------- */
+const WR_DEFAULT_BOATS = ["Mini Boat 1","Mini Boat 2","Mini Boat 3","Mini Boat 4","Mini Boat 5","Mini Boat 6","Phantom 1","Phantom 2"];
+const mapKey = name => String(name).replace(/[.#$\/\[\]]/g, "_");
+const looksPaddle = t => /kayak|paddle|\bsup\b/i.test(t);
+
+// What a WaveRez booking becomes on this board.
+function wrInfo(b){
+  const mapped = state.boatMap[mapKey(b.resource)];
+  if (mapped) return { type:"boat", boat:mapped, label:mapped };
+  const t = (b.trip || "") + " " + (b.resource || "");
+  if (looksPaddle(t)) {
+    const item = /kayak/i.test(t) ? (/tandem|double/i.test(t) ? "Double Kayak" : "Single Kayak") : "Paddle Board";
+    return { type:"paddle", item, label:item };
+  }
+  return { type:"boat", boat:null, label: b.resource || b.trip || "Boat" };
+}
+
+function renderWR(now){
+  const today = new Date(now).toDateString();
+  const used = new Set(state.active.concat(state.log).map(r => r.wrId).filter(Boolean));
+  const list = state.waverez
+    .filter(b => !b.cancelled && b.startAt && new Date(b.startAt).toDateString()===today && !used.has(b.id))
+    .sort((a,b) => a.startAt - b.startAt);
+  $("wrCount").textContent = list.length ? `(${list.length} waiting)` : "";
+  if (!state.waverez.length) {
+    $("wrList").innerHTML = `<div class="empty">No WaveRez bookings yet. New bookings show up here automatically once WaveRez is connected.</div>`;
+    return;
+  }
+  if (!list.length) { $("wrList").innerHTML = `<div class="empty">No more WaveRez bookings waiting today.</div>`; return; }
+  $("wrList").innerHTML = list.map(b => {
+    const info = wrInfo(b);
+    const soon = b.startAt - now < 30*60000;
+    const needsMatch = info.type==="boat" && !info.boat;
+    return `<div class="wrrow ${info.type} ${soon?"upcoming-soon":""}">
+      <div class="wrtime">${fmtTime(b.startAt)}</div>
+      <div>
+        <div class="wrname">${esc(b.name)}</div>
+        <div class="wrsub">${esc(info.label)}${needsMatch?` · <span class="warn">tap ⚙ to pick its color</span>`:""} · ${fmtMins(b.minutes||0)} · ${b.paid?"✅ Paid":"Unpaid"}${b.phone?" · "+esc(b.phone):""}</div>
+      </div>
+      <button class="wrbtn" data-act="wrsend" data-id="${esc(b.id)}">Send Out ›</button>
+    </div>`;
+  }).join("");
+}
+
+// Fill the Send Out form from a WaveRez booking.
+function sendFromWR(b){
+  const info = wrInfo(b);
+  resetForm();
+  form.type = info.type;
+  form.paid = !!b.paid;
+  form.wrId = b.id;
+  const mins = b.minutes || (info.type==="boat" ? 60 : 90);
+  const presets = DURATIONS[info.type].map(d => d.min).filter(Boolean);
+  form.dur = presets.includes(mins) ? mins : "custom";
+  $("cHours").value = Math.floor(mins/60); $("cMins").value = mins%60;
+  $("name").value = b.name || ""; $("phone").value = b.phone || "";
+  if (info.type==="paddle") { $("paddleItem").value = info.item; $("qty").value = 1; }
+  renderForm();
+  if (info.boat) {
+    if (boatsOut().includes(info.boat)) alert(info.boat + " is still out. Pick another boat before sending out.");
+    else $("boat").value = info.boat;
+  }
+  $("formTitle").textContent = "Send out: " + (b.name || "WaveRez booking");
+  $("cancelEdit").style.display = "block";
+  window.scrollTo({top:0, behavior:"smooth"});
+  $("name").focus();
+}
+
+function openMapDialog(){
+  const names = new Set(WR_DEFAULT_BOATS);
+  state.waverez.forEach(b => { if (b.resource && !looksPaddle((b.trip||"")+" "+b.resource)) names.add(b.resource); });
+  Object.keys(state.boatMap).forEach(k => names.add(k));
+  $("mapRows").innerHTML = [...names].map(n => {
+    const cur = state.boatMap[mapKey(n)] || "";
+    return `<div class="maprow"><div><b>${esc(n)}</b><div class="wrsub">WaveRez name</div></div>
+      <select data-wr="${esc(n)}"><option value="">— not set —</option>${BOATS.map(c => `<option ${c===cur?"selected":""}>${c}</option>`).join("")}</select></div>`;
+  }).join("");
+  $("mapDialog").showModal();
+}
+$("wrSettingsBtn").onclick = openMapDialog;
+$("mapCancel").onclick = () => $("mapDialog").close();
+$("mapSave").onclick = () => {
+  const m = {}, seen = {};
+  for (const s of $("mapRows").querySelectorAll("select")) {
+    if (!s.value) continue;
+    if (seen[s.value]) { alert(`${s.value} is picked for both ${seen[s.value]} and ${s.dataset.wr}. Each color can only be one boat.`); return; }
+    seen[s.value] = s.dataset.wr;
+    m[mapKey(s.dataset.wr)] = s.value;
+  }
+  store.setBoatMap(m);
+  $("mapDialog").close();
+};
 
 function renderLog(){
   if (!state.log.length) { $("log").innerHTML = `<div class="empty">No returns yet.</div>`; return; }
@@ -506,12 +633,13 @@ document.body.addEventListener("click", e => {
     store.putActive(l);
     store.delLog(id);
   }
+  if (act==="wrsend") { const b = state.waverez.find(x => String(x.id)===id); if (b) sendFromWR(b); return; }
   if (act==="edit") startEdit(r);
   if (act==="settime") openTimeDialog(r);
 });
 
 function startEdit(r){
-  form = { type:r.type, dur: r.durKey ?? "custom", paid:r.paid, editing:r.id };
+  form = { type:r.type, dur: r.durKey ?? "custom", paid:r.paid, editing:r.id, wrId:r.wrId };
   $("name").value = r.name; $("phone").value = r.phone || "";
   const d = new Date(r.outAt);
   $("timeOut").value = String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");
