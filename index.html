@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rental Board</title>
+<style>
+  :root{
+    --purple:#7b3fbf; --purple-soft:#f1e8fb; --purple-dark:#5a2a91;
+    --blue:#1f74d1; --blue-soft:#e6f0fc; --blue-dark:#155499;
+    --ok:#1e9e5a; --warn:#e8a317; --bad:#d93636;
+    --ink:#1c2330; --muted:#667085; --line:#e3e7ee; --bg:#f6f8fb; --card:#fff;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink)}
+  header{background:#0d3b66;color:#fff;padding:14px 22px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+  header h1{margin:0;font-size:22px;letter-spacing:.3px}
+  header .clock{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
+  .stats{display:flex;gap:10px;flex-wrap:wrap}
+  .stat{background:rgba(255,255,255,.12);border-radius:10px;padding:6px 12px;font-size:13px}
+  .stat b{font-size:18px;display:block}
+  .stat.bad b{color:#ffb3b3}
+  main{display:grid;grid-template-columns:360px 1fr;gap:20px;padding:20px;align-items:start}
+  @media (max-width:900px){main{grid-template-columns:1fr}}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+  .panel h2{margin:0 0 14px;font-size:17px}
+  label{display:block;font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin:14px 0 6px}
+  input,select{width:100%;padding:11px 12px;font-size:16px;border:1px solid #cfd6e0;border-radius:9px;background:#fff;color:var(--ink)}
+  input:focus,select:focus{outline:2px solid #9cc3f5;border-color:#6fa5e8}
+  .seg{display:flex;gap:8px;flex-wrap:wrap}
+  .seg button{flex:1;min-width:64px;padding:11px 8px;font-size:15px;font-weight:600;border:2px solid #cfd6e0;background:#fff;border-radius:9px;cursor:pointer;color:var(--ink)}
+  .seg button.on{color:#fff}
+  .type-boat.on{background:var(--purple);border-color:var(--purple)}
+  .type-paddle.on{background:var(--blue);border-color:var(--blue)}
+  .seg.dur button.on{background:#0d3b66;border-color:#0d3b66}
+  .row{display:flex;gap:10px}
+  .row>*{flex:1}
+  .custom{display:none;margin-top:10px}
+  .custom.show{display:flex}
+  .paid-toggle{display:flex;gap:8px}
+  .paid-toggle button{flex:1;padding:11px;font-size:15px;font-weight:700;border-radius:9px;border:2px solid #cfd6e0;background:#fff;cursor:pointer}
+  .paid-toggle .yes.on{background:var(--ok);border-color:var(--ok);color:#fff}
+  .paid-toggle .no.on{background:var(--bad);border-color:var(--bad);color:#fff}
+  .submit{margin-top:18px;width:100%;padding:14px;font-size:17px;font-weight:700;border:0;border-radius:10px;background:#0d3b66;color:#fff;cursor:pointer}
+  .submit:hover{background:#0a2f52}
+  .cancel{margin-top:8px;width:100%;padding:10px;font-size:14px;border:1px solid #cfd6e0;border-radius:10px;background:#fff;cursor:pointer;display:none}
+  .due-preview{margin-top:10px;font-size:14px;color:var(--muted)}
+  .due-preview b{color:var(--ink)}
+
+  .fleet{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}
+  .chip{font-size:12px;font-weight:600;padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:#fff}
+  .chip.avail{border-color:#bfe5cf;background:#eefaf3;color:#17703f}
+  .chip.out{background:var(--purple);border-color:var(--purple);color:#fff}
+  .chip.late{background:var(--bad);border-color:var(--bad);color:#fff}
+
+  .board-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:10px;flex-wrap:wrap}
+  .board-head h2{margin:0}
+  .filters button{padding:7px 12px;border:1px solid #cfd6e0;background:#fff;border-radius:8px;font-weight:600;cursor:pointer;font-size:13px}
+  .filters button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px}
+  .empty{color:var(--muted);padding:30px;text-align:center;border:2px dashed var(--line);border-radius:14px}
+
+  .rcard{border-radius:14px;padding:14px 14px 12px;border:2px solid;position:relative;background:#fff}
+  .rcard.boat{border-color:var(--purple);background:var(--purple-soft)}
+  .rcard.paddle{border-color:var(--blue);background:var(--blue-soft)}
+  .rcard .tag{display:inline-block;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:#fff;padding:3px 8px;border-radius:6px}
+  .rcard.boat .tag{background:var(--purple)}
+  .rcard.paddle .tag{background:var(--blue)}
+  .rcard .name{font-size:20px;font-weight:800;margin:8px 0 2px;word-break:break-word}
+  .rcard .equip{font-size:15px;font-weight:600}
+  .rcard .phone{font-size:13px;color:var(--muted)}
+  .times{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin:10px 0;font-size:12px;color:var(--muted)}
+  .times b{display:block;color:var(--ink);font-size:14px}
+  .countdown{font-size:32px;font-weight:800;font-variant-numeric:tabular-nums;text-align:center;padding:6px;border-radius:10px;background:#fff}
+  .countdown small{display:block;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.6px;color:var(--muted)}
+  .st-ok .countdown{color:var(--ok)}
+  .st-warn .countdown{color:#b77a00;background:#fff6dd}
+  .st-late .countdown{color:#fff;background:var(--bad);animation:pulse 1.2s infinite}
+  .st-late .countdown small{color:#ffe0e0}
+  @keyframes pulse{50%{opacity:.75}}
+  .bar{height:6px;background:#fff;border-radius:99px;overflow:hidden;margin-top:8px}
+  .bar span{display:block;height:100%;background:var(--ok)}
+  .st-warn .bar span{background:var(--warn)}
+  .st-late .bar span{background:var(--bad)}
+  .paidbadge{position:absolute;top:12px;right:12px;font-size:12px;font-weight:800;padding:4px 9px;border-radius:6px;border:0;cursor:pointer}
+  .paidbadge.paid{background:var(--ok);color:#fff}
+  .paidbadge.unpaid{background:var(--bad);color:#fff}
+  .actions{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+  .actions button{flex:1;padding:9px 6px;font-size:13px;font-weight:700;border-radius:8px;border:1px solid #cfd6e0;background:#fff;cursor:pointer}
+  .actions .checkin{background:var(--ink);color:#fff;border-color:var(--ink);flex:2}
+
+  .log{margin-top:20px}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+  th{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted)}
+  .dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:middle}
+  .late-txt{color:var(--bad);font-weight:700}
+  .linkbtn{background:none;border:0;color:var(--blue);cursor:pointer;font-size:13px;font-weight:600;padding:0}
+  .conn{font-size:12px;font-weight:600;margin-top:2px}
+  .conn.live{color:#7ee2a8} .conn.offline{color:#ffd27a} .conn.local{color:#c9d3e0}
+  #gate{position:fixed;inset:0;z-index:50;background:linear-gradient(160deg,#0d3b66,#1f74d1);display:flex;align-items:center;justify-content:center;padding:20px}
+  .gatebox{background:#fff;border-radius:16px;padding:28px;width:min(340px,100%);text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+  .lockbtn{margin-top:4px;background:none;border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:6px;font-size:12px;padding:2px 8px;cursor:pointer}
+  .timebtn{font:inherit;font-weight:700;color:var(--ink);background:#fff;border:1px dashed #9aa6b8;border-radius:6px;padding:1px 5px;cursor:pointer}
+  .timebtn:hover{border-color:var(--ink)}
+  dialog{border:0;border-radius:14px;padding:20px;width:min(340px,90vw);box-shadow:0 20px 50px rgba(0,0,0,.25)}
+  dialog::backdrop{background:rgba(13,30,50,.45)}
+  .toolbar{display:flex;gap:10px;align-items:center;font-size:13px;color:var(--muted)}
+</style>
+</head>
+<body>
+<header>
+  <h1>🚤 Rental Board</h1>
+  <div class="stats" id="stats"></div>
+  <div style="text-align:right"><div class="clock" id="clock"></div><div id="conn" class="conn"></div><button id="lockBtn" class="lockbtn" type="button">🔒 Lock</button></div>
+</header>
+
+<main>
+  <!-- ===== Check-out form ===== -->
+  <section class="panel">
+    <h2 id="formTitle">Send Out a Rental</h2>
+    <form id="form" autocomplete="off">
+      <label>Customer name</label>
+      <input id="name" required placeholder="e.g. John Smith">
+
+      <label>Phone (optional)</label>
+      <input id="phone" type="tel" placeholder="954-555-1234">
+
+      <label>Card type</label>
+      <div class="seg" id="typeSeg">
+        <button type="button" class="type-boat" data-type="boat">Boat</button>
+        <button type="button" class="type-paddle" data-type="paddle">Kayak / Paddle Board</button>
+      </div>
+
+      <div id="boatWrap">
+        <label>Boat</label>
+        <select id="boat"></select>
+      </div>
+      <div id="paddleWrap">
+        <label>Equipment</label>
+        <div class="row">
+          <select id="paddleItem" style="flex:3">
+            <option>Paddle Board</option>
+            <option>Single Kayak</option>
+            <option>Double Kayak</option>
+          </select>
+          <input id="qty" type="number" min="1" value="1" title="How many" style="flex:1">
+        </div>
+      </div>
+
+      <label>Rental time</label>
+      <div class="seg dur" id="durSeg"></div>
+      <div class="custom row" id="customWrap">
+        <input id="cHours" type="number" min="0" value="0" placeholder="Hours">
+        <input id="cMins" type="number" min="0" step="5" value="30" placeholder="Minutes">
+      </div>
+
+      <label>Time out</label>
+      <input id="timeOut" type="time">
+
+      <div class="due-preview" id="duePreview"></div>
+
+      <label>Payment</label>
+      <div class="paid-toggle">
+        <button type="button" class="yes" data-paid="1">Paid</button>
+        <button type="button" class="no on" data-paid="0">Unpaid</button>
+      </div>
+
+      <button class="submit" id="submitBtn" type="submit">Send Out</button>
+      <button class="cancel" id="cancelEdit" type="button">Cancel edit</button>
+    </form>
+  </section>
+
+  <!-- ===== Board ===== -->
+  <section>
+    <div class="panel">
+      <div class="board-head">
+        <h2>Boat fleet</h2>
+      </div>
+      <div class="fleet" id="fleet"></div>
+
+      <div class="board-head">
+        <h2>Out on the water</h2>
+        <div class="filters" id="filters">
+          <button data-f="all" class="on">All</button>
+          <button data-f="boat">Boats</button>
+          <button data-f="paddle">Kayak / SUP</button>
+          <button data-f="unpaid">Unpaid</button>
+        </div>
+      </div>
+      <div class="grid" id="grid"></div>
+    </div>
+
+    <div class="panel log">
+      <div class="board-head">
+        <h2>Checked in today</h2>
+        <div class="toolbar">
+          <label style="margin:0;text-transform:none;letter-spacing:0;font-weight:500"><input type="checkbox" id="soundOn" style="width:auto;vertical-align:middle"> Beep when overdue</label>
+          <button class="linkbtn" id="clearLog">Clear log</button>
+        </div>
+      </div>
+      <div id="log"></div>
+    </div>
+  </section>
+</main>
+
+<div id="gate">
+  <form id="gateForm" class="gatebox">
+    <div style="font-size:40px">🚤</div>
+    <h2 style="margin:6px 0 4px">Rental Board</h2>
+    <div style="color:var(--muted);font-size:14px;margin-bottom:16px">Enter the staff password</div>
+    <input id="gatePw" type="password" autocomplete="current-password" placeholder="Password">
+    <div id="gateErr" style="color:var(--bad);font-weight:600;min-height:20px;margin-top:8px;font-size:14px"></div>
+    <button id="gateBtn" class="submit" type="submit" style="margin-top:6px">Open board</button>
+  </form>
+</div>
+
+<dialog id="timeDialog">
+  <h3 style="margin:0 0 4px">Change time out</h3>
+  <div id="tdName" style="color:var(--muted);font-size:14px"></div>
+  <label>Went out at</label>
+  <input id="tdTime" type="time">
+  <div id="tdQuick" style="margin-top:8px"><button type="button" class="linkbtn">Set to right now</button></div>
+  <div class="due-preview" id="tdPreview"></div>
+  <div class="actions" style="margin-top:16px">
+    <button type="button" id="tdCancel">Cancel</button>
+    <button type="button" id="tdSave" class="checkin">Save</button>
+  </div>
+</dialog>
+
+<script type="module">
+// ===== Shared database: paste your Firebase web config here (null = this device only) =====
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyBUDzXhj-KQfYfhFjfvllU6ferSZjKiQ8g",
+  authDomain: "las-olas-rental-board.firebaseapp.com",
+  databaseURL: "https://las-olas-rental-board-default-rtdb.firebaseio.com",
+  projectId: "las-olas-rental-board",
+  storageBucket: "las-olas-rental-board.firebasestorage.app",
+  messagingSenderId: "653668196250",
+  appId: "1:653668196250:web:b9d68fd71fe23023ef2423"
+};
+
+const BOATS = ["Red Mini","Purple Mini","Silver Mini","Orange Mini","Blue Mini","Seafoam Mini","Blue Phantom","Grey Phantom"];
+const DURATIONS = {
+  boat:   [{label:"1 hr",min:60},{label:"2 hr",min:120},{label:"3 hr",min:180},{label:"Custom",min:null}],
+  paddle: [{label:"90 min",min:90},{label:"Custom",min:null}]
+};
+const WARN_MIN = 15;           // turns yellow at 15 minutes left
+const KEY = "lasOlasRentalBoard.v1";
+
+let state = { active:[], log:[] };
+let form = { type:"boat", dur:60, paid:false, editing:null };
+let filter = "all";
+let store;                      // putActive / delActive / putLog / delLog / clearLog
+const beeped = new Set();       // overdue alerts already sounded on this device
+
+/* ---------- storage: Firebase (shared) or this browser only ---------- */
+function setConn(kind){
+  const el = $("conn");
+  el.className = "conn " + kind;
+  el.textContent = kind==="live" ? "● Live – shared board" : kind==="offline" ? "● Offline – reconnecting…" : "● This device only";
+}
+function localStore(){
+  const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {active:[],log:[]}; } catch { return {active:[],log:[]}; } };
+  const write = () => { try { localStorage.setItem(KEY, JSON.stringify({active:state.active, log:state.log})); } catch {} };
+  const s = read(); state.active = s.active || []; state.log = s.log || [];
+  window.addEventListener("storage", () => { const s = read(); state.active = s.active||[]; state.log = s.log||[]; render(); renderForm(); });
+  const done = () => { write(); render(); renderForm(); };
+  setConn("local");
+  return {
+    putActive: r => { state.active = state.active.filter(x => x.id!==r.id).concat([r]); done(); },
+    delActive: id => { state.active = state.active.filter(x => x.id!==id); done(); },
+    putLog: r => { state.log = state.log.filter(x => x.id!==r.id).concat([r]); done(); },
+    delLog: id => { state.log = state.log.filter(x => x.id!==id); done(); },
+    clearLog: () => { state.log = []; done(); },
+  };
+}
+let fb = null;
+async function loadFirebase(){
+  const V = "https://www.gstatic.com/firebasejs/10.12.2/";
+  const [appMod, dbMod, authMod] = await Promise.all([
+    import(V + "firebase-app.js"), import(V + "firebase-database.js"), import(V + "firebase-auth.js")]);
+  const app = appMod.initializeApp(FIREBASE_CONFIG);
+  return { app, dbMod, authMod, auth: authMod.getAuth(app) };
+}
+function firebaseStore(){
+  const { getDatabase, ref, onValue, set, remove } = fb.dbMod;
+  const db = getDatabase(fb.app);
+  let first = true;
+  const ROOT = "lasOlasBoard";
+  const fail = e => alert("Could not save to the shared board: " + e.message);
+  onValue(ref(db, ROOT), snap => {
+    const v = snap.val() || {};
+    state.active = Object.values(v.active || {});
+    state.log = Object.values(v.log || {}).sort((a,b) => a.inAt - b.inAt);
+    if (first) { first = false; markOverdueSeen(); }
+    render(); renderForm();
+  }, e => { setConn("offline"); console.error(e); });
+  onValue(ref(db, ".info/connected"), s => setConn(s.val() ? "live" : "offline"));
+  return {
+    putActive: r => set(ref(db, `${ROOT}/active/${r.id}`), r).catch(fail),
+    delActive: id => remove(ref(db, `${ROOT}/active/${id}`)).catch(fail),
+    putLog: r => set(ref(db, `${ROOT}/log/${r.id}`), r).catch(fail),
+    delLog: id => remove(ref(db, `${ROOT}/log/${id}`)).catch(fail),
+    clearLog: () => remove(ref(db, `${ROOT}/log`)).catch(fail),
+  };
+}
+
+const $ = id => document.getElementById(id);
+const fmtTime = ms => new Date(ms).toLocaleTimeString([], {hour:"numeric", minute:"2-digit"});
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function fmtDur(ms){
+  const neg = ms < 0; ms = Math.abs(ms);
+  const s = Math.floor(ms/1000), h = Math.floor(s/3600), m = Math.floor(s%3600/60), sec = s%60;
+  return (neg?"-":"") + (h ? h+":"+String(m).padStart(2,"0") : m) + ":" + String(sec).padStart(2,"0");
+}
+function fmtMins(min){ const h=Math.floor(min/60), m=min%60; return (h?h+" hr ":"")+(m?m+" min":"") || "0 min"; }
+
+/* ---------- form ---------- */
+function boatsOut(exceptId){ return state.active.filter(r => r.type==="boat" && r.id!==exceptId).map(r => r.equipment); }
+
+function renderForm(){
+  document.querySelectorAll("#typeSeg button").forEach(b => b.classList.toggle("on", b.dataset.type===form.type));
+  $("boatWrap").style.display = form.type==="boat" ? "" : "none";
+  $("paddleWrap").style.display = form.type==="paddle" ? "" : "none";
+
+  const out = boatsOut(form.editing);
+  const cur = $("boat").value;
+  $("boat").innerHTML = BOATS.map(b => `<option value="${b}" ${out.includes(b)?"disabled":""}>${b}${out.includes(b)?" — OUT":""}</option>`).join("");
+  if (cur && !out.includes(cur)) $("boat").value = cur;
+  else { const first = BOATS.find(b => !out.includes(b)); if (first) $("boat").value = first; }
+
+  $("durSeg").innerHTML = DURATIONS[form.type].map(d =>
+    `<button type="button" data-min="${d.min??"custom"}" class="${(d.min===form.dur)||(d.min===null&&form.dur==="custom")?"on":""}">${d.label}</button>`).join("");
+  $("customWrap").classList.toggle("show", form.dur==="custom");
+
+  document.querySelectorAll(".paid-toggle button").forEach(b => b.classList.toggle("on", (b.dataset.paid==="1")===form.paid));
+  updateDuePreview();
+}
+
+function chosenMinutes(){
+  if (form.dur !== "custom") return form.dur;
+  return (parseInt($("cHours").value)||0)*60 + (parseInt($("cMins").value)||0);
+}
+function timeOutMs(){
+  const v = $("timeOut").value;
+  if (!v) return Date.now();
+  const [h,m] = v.split(":").map(Number);
+  const d = new Date(); d.setHours(h,m,0,0);
+  return d.getTime();
+}
+function updateDuePreview(){
+  const mins = chosenMinutes();
+  $("duePreview").innerHTML = mins > 0
+    ? `Due back at <b>${fmtTime(timeOutMs() + mins*60000)}</b> (${fmtMins(mins)})`
+    : `<span class="late-txt">Enter a rental time</span>`;
+}
+function nowHHMM(){ const d=new Date(); return String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0"); }
+
+function resetForm(){
+  $("form").reset();
+  form = { type: form.type, dur: form.type==="boat"?60:90, paid:false, editing:null };
+  $("timeOut").value = nowHHMM();
+  $("qty").value = 1; $("cHours").value = 0; $("cMins").value = 30;
+  $("formTitle").textContent = "Send Out a Rental";
+  $("submitBtn").textContent = "Send Out";
+  $("cancelEdit").style.display = "none";
+  const del = $("delBtn"); if (del) del.style.display = "none";
+  renderForm();
+}
+
+$("typeSeg").onclick = e => {
+  const b = e.target.closest("button"); if (!b) return;
+  form.type = b.dataset.type; form.dur = form.type==="boat"?60:90; renderForm();
+};
+$("durSeg").onclick = e => {
+  const b = e.target.closest("button"); if (!b) return;
+  form.dur = b.dataset.min==="custom" ? "custom" : Number(b.dataset.min); renderForm();
+};
+document.querySelector(".paid-toggle").onclick = e => {
+  const b = e.target.closest("button"); if (!b) return;
+  form.paid = b.dataset.paid==="1"; renderForm();
+};
+["cHours","cMins","timeOut"].forEach(id => $(id).addEventListener("input", updateDuePreview));
+$("cancelEdit").onclick = resetForm;
+
+$("form").onsubmit = e => {
+  e.preventDefault();
+  const mins = chosenMinutes();
+  if (mins <= 0) { alert("Please enter a rental time."); return; }
+  let equipment;
+  if (form.type==="boat") {
+    equipment = $("boat").value;
+    if (!equipment || boatsOut(form.editing).includes(equipment)) { alert("That boat is already out."); return; }
+  } else {
+    const q = Math.max(1, parseInt($("qty").value)||1);
+    equipment = (q>1 ? q+"× " : "") + $("paddleItem").value + (q>1 ? "s" : "");
+  }
+  const outAt = timeOutMs();
+  const rec = {
+    name: $("name").value.trim(), phone: $("phone").value.trim(),
+    type: form.type, equipment, paddleItem: $("paddleItem").value, qty: parseInt($("qty").value)||1,
+    minutes: mins, durKey: form.dur, outAt, dueAt: outAt + mins*60000, paid: form.paid
+  };
+  const id = form.editing || (Date.now().toString(36) + Math.random().toString(36).slice(2,6));
+  beeped.delete(id);
+  store.putActive({ id, ...rec });
+  resetForm();
+};
+
+/* ---------- board ---------- */
+function statusOf(r, now){
+  const left = r.dueAt - now;
+  return left < 0 ? "late" : left <= WARN_MIN*60000 ? "warn" : "ok";
+}
+
+function render(){
+  const now = Date.now();
+  // stats
+  const late = state.active.filter(r => statusOf(r,now)==="late").length;
+  const unpaid = state.active.filter(r => !r.paid).length;
+  const boatsOutN = state.active.filter(r => r.type==="boat").length;
+  $("stats").innerHTML = `
+    <div class="stat"><b>${state.active.length}</b>Out now</div>
+    <div class="stat"><b>${boatsOutN}/${BOATS.length}</b>Boats out</div>
+    <div class="stat ${late?"bad":""}"><b>${late}</b>Overdue</div>
+    <div class="stat ${unpaid?"bad":""}"><b>${unpaid}</b>Unpaid</div>`;
+
+  // fleet chips
+  $("fleet").innerHTML = BOATS.map(b => {
+    const r = state.active.find(x => x.type==="boat" && x.equipment===b);
+    if (!r) return `<span class="chip avail">${b} · available</span>`;
+    const st = statusOf(r,now);
+    return `<span class="chip ${st==="late"?"late":"out"}">${b} · ${esc(r.name)} · ${st==="late"?"LATE":"back "+fmtTime(r.dueAt)}</span>`;
+  }).join("");
+
+  // cards
+  let list = [...state.active].sort((a,b) => a.dueAt - b.dueAt);
+  if (filter==="boat" || filter==="paddle") list = list.filter(r => r.type===filter);
+  if (filter==="unpaid") list = list.filter(r => !r.paid);
+  $("grid").innerHTML = list.length ? list.map(r => {
+    const st = statusOf(r,now), left = r.dueAt - now;
+    const pct = Math.max(0, Math.min(100, left / (r.dueAt - r.outAt) * 100));
+    return `
+    <div class="rcard ${r.type} st-${st}">
+      <span class="tag">${r.type==="boat"?"Boat":"Kayak / SUP"}</span>
+      <button class="paidbadge ${r.paid?"paid":"unpaid"}" data-act="paid" data-id="${r.id}" title="Tap to toggle">${r.paid?"PAID":"UNPAID"}</button>
+      <div class="name">${esc(r.name)}</div>
+      <div class="equip">${esc(r.equipment)} · ${fmtMins(r.minutes)}</div>
+      ${r.phone?`<div class="phone">📞 ${esc(r.phone)}</div>`:""}
+      <div class="times">
+        <div>Out<b><button class="timebtn" data-act="settime" data-id="${r.id}" title="Tap to change time out">${fmtTime(r.outAt)} ✎</button></b></div>
+        <div>Due back<b>${fmtTime(r.dueAt)}</b></div>
+        <div>Length<b>${fmtMins(r.minutes)}</b></div>
+      </div>
+      <div class="countdown"><small>${st==="late"?"Overdue by":"Time left"}</small>${fmtDur(left).replace("-","")}</div>
+      <div class="bar"><span style="width:${pct}%"></span></div>
+      <div class="actions">
+        <button data-act="add15" data-id="${r.id}">+15m</button>
+        <button data-act="add30" data-id="${r.id}">+30m</button>
+        <button data-act="edit" data-id="${r.id}">Edit</button>
+        <button class="checkin" data-act="checkin" data-id="${r.id}">Check In ✓</button>
+      </div>
+    </div>`;
+  }).join("") : `<div class="empty">Nothing out right now.</div>`;
+
+  renderLog();
+  beepIfNeeded(now);
+}
+
+function renderLog(){
+  if (!state.log.length) { $("log").innerHTML = `<div class="empty">No returns yet.</div>`; return; }
+  $("log").innerHTML = `<table>
+    <tr><th>Name</th><th>Equipment</th><th>Out</th><th>Due</th><th>Checked in</th><th>Late</th><th>Paid</th><th></th></tr>
+    ${[...state.log].reverse().map(r => {
+      const lateMin = Math.round((r.inAt - r.dueAt)/60000);
+      return `<tr>
+        <td><span class="dot" style="background:${r.type==="boat"?"var(--purple)":"var(--blue)"}"></span>${esc(r.name)}</td>
+        <td>${esc(r.equipment)}</td><td>${fmtTime(r.outAt)}</td><td>${fmtTime(r.dueAt)}</td><td>${fmtTime(r.inAt)}</td>
+        <td>${lateMin>0?`<span class="late-txt">${lateMin} min</span>`:"—"}</td>
+        <td>${r.paid?"✅":`<span class="late-txt">Unpaid</span>`}</td>
+        <td><button class="linkbtn" data-act="undo" data-id="${r.id}">Undo</button></td>
+      </tr>`; }).join("")}
+  </table>`;
+}
+
+document.body.addEventListener("click", e => {
+  const b = e.target.closest("[data-act]"); if (!b) return;
+  const id = b.dataset.id, act = b.dataset.act;
+  const r = state.active.find(x => x.id===id);
+  if (act==="paid") store.putActive({ ...r, paid: !r.paid });
+  if (act==="add15" || act==="add30") {
+    const m = act==="add15" ? 15 : 30;
+    beeped.delete(id);
+    store.putActive({ ...r, dueAt: r.dueAt + m*60000, minutes: r.minutes + m });
+  }
+  if (act==="checkin") {
+    if (!r.paid && !confirm(`${r.name} is marked UNPAID. Check in anyway?`)) return;
+    store.putLog({ ...r, inAt: Date.now() });
+    store.delActive(id);
+  }
+  if (act==="undo") {
+    const l = { ...state.log.find(x => x.id===id) };
+    if (l.type==="boat" && boatsOut().includes(l.equipment)) { alert(l.equipment+" is already out again."); return; }
+    delete l.inAt;
+    store.putActive(l);
+    store.delLog(id);
+  }
+  if (act==="edit") startEdit(r);
+  if (act==="settime") openTimeDialog(r);
+});
+
+function startEdit(r){
+  form = { type:r.type, dur: r.durKey ?? "custom", paid:r.paid, editing:r.id };
+  $("name").value = r.name; $("phone").value = r.phone || "";
+  const d = new Date(r.outAt);
+  $("timeOut").value = String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");
+  if (form.dur !== "custom" && form.dur !== r.minutes) form.dur = "custom"; // time was extended
+  $("cHours").value = Math.floor(r.minutes/60); $("cMins").value = r.minutes%60;
+  $("paddleItem").value = r.paddleItem || "Paddle Board"; $("qty").value = r.qty || 1;
+  renderForm();
+  if (r.type==="boat") $("boat").value = r.equipment;
+  $("formTitle").textContent = "Edit: " + r.name;
+  $("submitBtn").textContent = "Save Changes";
+  $("cancelEdit").style.display = "block";
+  // delete option during edit
+  if (!document.getElementById("delBtn")) {
+    const del = document.createElement("button");
+    del.type="button"; del.id="delBtn"; del.className="cancel"; del.style.color="var(--bad)"; del.textContent="Remove this rental (no check-in)";
+    del.onclick = () => { if (confirm("Remove this rental from the board?")) { store.delActive(form.editing); resetForm(); } };
+    $("cancelEdit").after(del);
+  }
+  $("delBtn").style.display = "block";
+  window.scrollTo({top:0, behavior:"smooth"});
+}
+
+/* ---------- change time out ---------- */
+let timeEditId = null;
+function openTimeDialog(r){
+  timeEditId = r.id;
+  const d = new Date(r.outAt);
+  $("tdName").textContent = r.name + " — " + r.equipment;
+  $("tdTime").value = String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");
+  updateTdPreview();
+  $("timeDialog").showModal();
+}
+function tdOutMs(){
+  const r = state.active.find(x => x.id===timeEditId);
+  const [h,m] = $("tdTime").value.split(":").map(Number);
+  const d = new Date(r.outAt); d.setHours(h,m,0,0);
+  return d.getTime();
+}
+function updateTdPreview(){
+  const r = state.active.find(x => x.id===timeEditId);
+  if (!r || !$("tdTime").value) return;
+  $("tdPreview").innerHTML = `New due back: <b>${fmtTime(tdOutMs() + r.minutes*60000)}</b> (${fmtMins(r.minutes)})`;
+}
+$("tdTime").addEventListener("input", updateTdPreview);
+document.querySelectorAll("#tdQuick button").forEach(b => b.onclick = () => {
+  const d = new Date(); $("tdTime").value = String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0"); updateTdPreview();
+});
+$("tdCancel").onclick = () => $("timeDialog").close();
+$("tdSave").onclick = () => {
+  const r = state.active.find(x => x.id===timeEditId);
+  if (r && $("tdTime").value) {
+    const outAt = tdOutMs();
+    beeped.delete(r.id);
+    store.putActive({ ...r, outAt, dueAt: outAt + r.minutes*60000 });
+  }
+  $("timeDialog").close();
+};
+
+$("filters").onclick = e => {
+  const b = e.target.closest("button"); if (!b) return;
+  filter = b.dataset.f;
+  document.querySelectorAll("#filters button").forEach(x => x.classList.toggle("on", x===b));
+  render();
+};
+$("clearLog").onclick = () => { if (confirm("Clear today's check-in log for everyone?")) store.clearLog(); };
+let soundOn = localStorage.getItem(KEY + ".sound") === "1";
+$("soundOn").checked = soundOn;
+$("soundOn").onchange = e => { soundOn = e.target.checked; localStorage.setItem(KEY + ".sound", soundOn ? "1" : "0"); };
+
+/* ---------- overdue beep ---------- */
+function beepIfNeeded(now){
+  state.active.forEach(r => {
+    if (r.dueAt < now && !beeped.has(r.id)) {
+      beeped.add(r.id);
+      if (soundOn) beep();
+    }
+  });
+}
+function beep(){
+  try {
+    const ctx = new (window.AudioContext||window.webkitAudioContext)();
+    [0,0.3,0.6].forEach(t => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = 880; o.connect(g); g.connect(ctx.destination);
+      g.gain.setValueAtTime(0.25, ctx.currentTime+t); g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime+t+0.25);
+      o.start(ctx.currentTime+t); o.stop(ctx.currentTime+t+0.25);
+    });
+  } catch {}
+}
+
+/* ---------- tick ---------- */
+function tick(){
+  $("clock").textContent = new Date().toLocaleTimeString([], {hour:"numeric", minute:"2-digit", second:"2-digit"});
+  render();
+}
+/* ---------- password screen ---------- */
+// Shared mode: staff sign in to one Firebase account, so the database itself is locked.
+// Firebase needs 6+ characters, so the account's real password is "lopb" + PW_SUFFIX = "lopb-staff".
+const STAFF_EMAIL = "staff@lasolasboard.app";
+const PW_SUFFIX = "-staff";
+const LOCAL_PASSWORD = "lopb";   // used only while Firebase isn't connected yet
+
+function showGate(tryPw){
+  $("gate").style.display = "flex";
+  $("gatePw").focus();
+  $("gateForm").onsubmit = async e => {
+    e.preventDefault();
+    $("gateErr").textContent = "";
+    $("gateBtn").disabled = true;
+    const ok = await tryPw($("gatePw").value);
+    $("gateBtn").disabled = false;
+    if (ok) $("gate").style.display = "none";
+    else { $("gateErr").textContent = "Wrong password"; $("gatePw").select(); }
+  };
+}
+// Rentals already late when the board opens don't beep again.
+function markOverdueSeen(){ state.active.forEach(r => { if (r.dueAt < Date.now()) beeped.add(r.id); }); }
+
+function startLocal(){
+  $("lockBtn").onclick = () => { localStorage.removeItem(KEY + ".unlocked"); location.reload(); };
+  const go = () => { $("gate").style.display = "none"; store = localStore(); markOverdueSeen(); render(); renderForm(); };
+  if (localStorage.getItem(KEY + ".unlocked") === "1") go();
+  else showGate(async pw => {
+    if (pw.trim().toLowerCase() !== LOCAL_PASSWORD) return false;
+    localStorage.setItem(KEY + ".unlocked", "1"); go(); return true;
+  });
+}
+
+resetForm();
+tick();
+setInterval(tick, 1000);
+
+if (FIREBASE_CONFIG) {
+  try {
+    fb = await loadFirebase();
+    const { onAuthStateChanged, signInWithEmailAndPassword, signOut } = fb.authMod;
+    $("lockBtn").onclick = () => signOut(fb.auth).then(() => location.reload());
+    onAuthStateChanged(fb.auth, user => {
+      if (user) { $("gate").style.display = "none"; if (!store) store = firebaseStore(); }
+      else showGate(pw => signInWithEmailAndPassword(fb.auth, STAFF_EMAIL, pw.trim().toLowerCase() + PW_SUFFIX).then(() => true, () => false));
+    });
+  } catch (e) {
+    console.error(e);
+    alert("Could not reach the shared board. Using this device only for now.");
+    startLocal();
+  }
+} else {
+  startLocal();
+}
+</script>
+</body>
+</html>
