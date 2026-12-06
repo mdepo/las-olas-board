@@ -557,9 +557,17 @@ function wrInfo(b){
 
 function renderWR(now){
   const today = new Date(now).toDateString();
-  const used = new Set(state.active.concat(state.log).map(r => r.wrId).filter(Boolean));
+  // The same reservation can arrive twice (manifest sync + a later WaveRez update), so match on guest + time + boat.
+  const sameKey = b => `${(b.name||"").trim().toLowerCase()}|${b.startAt}|${(b.resource||"").toLowerCase()}`;
+  const usedIds = new Set(state.active.concat(state.log).map(r => r.wrId).filter(Boolean));
+  const usedKeys = new Set(state.waverez.filter(b => usedIds.has(b.id)).map(sameKey));
+  const cancelledKeys = new Set(state.waverez.filter(b => b.cancelled).map(sameKey));
+  const seen = new Set();
   const list = state.waverez
-    .filter(b => !b.cancelled && b.startAt && new Date(b.startAt).toDateString()===today && !used.has(b.id))
+    .filter(b => b.startAt && new Date(b.startAt).toDateString()===today)
+    .filter(b => !b.cancelled && !usedKeys.has(sameKey(b)) && !cancelledKeys.has(sameKey(b)))
+    .sort((a,b) => (b.updatedAt||0) - (a.updatedAt||0))                    // newest copy wins
+    .filter(b => { const k = sameKey(b); if (seen.has(k)) return false; seen.add(k); return true; })
     .sort((a,b) => a.startAt - b.startAt);
   $("wrCount").textContent = list.length ? `(${list.length} waiting)` : "";
   if (!state.waverez.length) {
