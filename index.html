@@ -109,6 +109,12 @@
   .wrsub{font-size:13px;color:var(--muted)}
   .wrsub .warn{color:#b77a00;font-weight:700}
   .wrbtn{padding:9px 14px;font-weight:700;border-radius:8px;border:0;background:var(--ink);color:#fff;cursor:pointer;white-space:nowrap}
+  .swatches{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .swatch{display:flex;align-items:center;gap:10px;padding:12px;border:2px solid #cfd6e0;border-radius:10px;background:#fff;font-size:15px;font-weight:700;cursor:pointer;text-align:left;color:var(--ink)}
+  .swatch span{width:22px;height:22px;border-radius:6px;flex:none;box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)}
+  .swatch small{margin-left:auto;font-size:11px;font-weight:700;color:var(--bad);text-transform:uppercase}
+  .swatch.on{border-color:var(--ink);box-shadow:0 0 0 3px #9cc3f5}
+  .swatch:disabled{opacity:.45;cursor:not-allowed}
   .maprow{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
   .maprow select{padding:8px;font-size:15px}
   .timebtn{font:inherit;font-weight:700;color:var(--ink);background:#fff;border:1px dashed #9aa6b8;border-radius:6px;padding:1px 5px;cursor:pointer}
@@ -232,6 +238,36 @@
     <button id="gateBtn" class="submit" type="submit" style="margin-top:6px">Open board</button>
   </form>
 </div>
+
+<dialog id="sendDialog" style="width:min(520px,94vw)">
+  <h3 id="sdTitle" style="margin:0 0 4px"></h3>
+  <div id="sdSub" style="color:var(--muted);font-size:14px"></div>
+  <div id="sdBoatWrap">
+    <label>Which boat are they taking?</label>
+    <div id="sdBoats" class="swatches"></div>
+  </div>
+  <div id="sdPaddleWrap">
+    <label>Equipment</label>
+    <div class="row">
+      <select id="sdItem" style="flex:3"><option>Paddle Board</option><option>Single Kayak</option><option>Double Kayak</option></select>
+      <input id="sdQty" type="number" min="1" value="1" style="flex:1">
+    </div>
+  </div>
+  <div class="row">
+    <div><label>Rental length (minutes)</label><input id="sdMins" type="number" min="5" step="5"></div>
+    <div><label>Payment</label>
+      <div class="paid-toggle" id="sdPaidToggle">
+        <button type="button" class="yes" data-paid="1">Paid</button>
+        <button type="button" class="no" data-paid="0">Unpaid</button>
+      </div>
+    </div>
+  </div>
+  <div class="actions" style="margin-top:18px">
+    <button type="button" id="sdCancel">Cancel</button>
+    <button type="button" id="sdSend" class="checkin">Send Out ✓</button>
+  </div>
+  <div style="text-align:center;margin-top:10px"><button type="button" class="linkbtn" id="sdMore">Change other details…</button></div>
+</dialog>
 
 <dialog id="mapDialog" style="width:min(460px,92vw)">
   <h3 style="margin:0 0 4px">Match WaveRez boats to colors</h3>
@@ -539,7 +575,7 @@ function renderWR(now){
       <div class="wrtime">${fmtTime(b.startAt)}</div>
       <div>
         <div class="wrname">${esc(b.name)}</div>
-        <div class="wrsub">${esc(info.label)}${needsMatch?` · <span class="warn">tap ⚙ to pick its color</span>`:""} · ${fmtMins(b.minutes||0)} · ${b.paid?"✅ Paid":"Unpaid"}${b.phone?" · "+esc(b.phone):""}</div>
+        <div class="wrsub">${esc(info.label)}${needsMatch?` · <span class="warn">pick color at send-out</span>`:""} · ${fmtMins(b.minutes||0)} · ${b.paid?"✅ Paid":"Unpaid"}${b.phone?" · "+esc(b.phone):""}</div>
       </div>
       <button class="wrbtn" data-act="wrsend" data-id="${esc(b.id)}">Send Out ›</button>
     </div>`;
@@ -569,6 +605,79 @@ function sendFromWR(b){
   window.scrollTo({top:0, behavior:"smooth"});
   $("name").focus();
 }
+
+/* ---------- Send Out picker for WaveRez bookings ---------- */
+const BOAT_COLORS = { "Red Mini":"#d93636", "Purple Mini":"#7b3fbf", "Silver Mini":"#b8c0ca", "Orange Mini":"#f08a24",
+  "Blue Mini":"#1f74d1", "Seafoam Mini":"#5fd3b3", "Blue Phantom":"#1a4fa0", "Grey Phantom":"#6b7280" };
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2,6);
+let sd = null;   // the booking being sent out
+
+function openSendDialog(b){
+  const info = wrInfo(b);
+  sd = { b, info, boat: null, paid: !!b.paid };
+  $("sdTitle").textContent = "Send out: " + (b.name || "Guest");
+  $("sdSub").textContent = `${fmtTime(b.startAt)} reservation · ${b.trip || info.label}${b.phone ? " · " + b.phone : ""}`;
+  $("sdMins").value = b.minutes || (info.type==="boat" ? 60 : 90);
+  $("sdBoatWrap").style.display = info.type==="boat" ? "" : "none";
+  $("sdPaddleWrap").style.display = info.type==="paddle" ? "" : "none";
+  if (info.type==="boat") {
+    if (info.boat && !boatsOut().includes(info.boat)) sd.boat = info.boat;   // pre-pick the matched color if it's free
+    renderSdBoats();
+  } else {
+    $("sdItem").value = info.item; $("sdQty").value = 1;
+  }
+  renderSdPaid();
+  $("sendDialog").showModal();
+}
+function renderSdBoats(){
+  const out = boatsOut();
+  $("sdBoats").innerHTML = BOATS.map(c => {
+    const isOut = out.includes(c);
+    return `<button type="button" class="swatch ${sd.boat===c?"on":""}" data-boat="${c}" ${isOut?"disabled":""}>
+      <span style="background:${BOAT_COLORS[c]}"></span>${c}${isOut?"<small>Out</small>":""}</button>`;
+  }).join("");
+}
+function renderSdPaid(){
+  document.querySelectorAll("#sdPaidToggle button").forEach(x => x.classList.toggle("on", (x.dataset.paid==="1")===sd.paid));
+}
+$("sdBoats").onclick = e => {
+  const btn = e.target.closest("button[data-boat]");
+  if (!btn || btn.disabled) return;
+  sd.boat = btn.dataset.boat; renderSdBoats();
+};
+$("sdPaidToggle").onclick = e => {
+  const btn = e.target.closest("button"); if (!btn) return;
+  sd.paid = btn.dataset.paid==="1"; renderSdPaid();
+};
+$("sdCancel").onclick = () => $("sendDialog").close();
+$("sdMore").onclick = () => {
+  $("sendDialog").close();
+  sendFromWR(sd.b);
+  if (sd.info.type==="boat" && sd.boat) $("boat").value = sd.boat;
+  form.paid = sd.paid; renderForm();
+};
+$("sdSend").onclick = () => {
+  const mins = parseInt($("sdMins").value) || 0;
+  if (mins <= 0) { alert("Enter the rental length."); return; }
+  let equipment, extra = {};
+  if (sd.info.type==="boat") {
+    if (!sd.boat) { alert("Pick which boat they're taking."); return; }
+    if (boatsOut().includes(sd.boat)) { alert(sd.boat + " is already out."); renderSdBoats(); return; }
+    equipment = sd.boat;
+  } else {
+    const q = Math.max(1, parseInt($("sdQty").value) || 1), item = $("sdItem").value;
+    equipment = (q>1 ? q+"× " : "") + item + (q>1 ? "s" : "");
+    extra = { paddleItem: item, qty: q };
+  }
+  const outAt = Date.now();
+  const presets = DURATIONS[sd.info.type].map(d => d.min).filter(Boolean);
+  store.putActive({
+    id: newId(), name: sd.b.name || "Guest", phone: sd.b.phone || "", type: sd.info.type, equipment, ...extra,
+    minutes: mins, durKey: presets.includes(mins) ? mins : "custom",
+    outAt, dueAt: outAt + mins*60000, paid: sd.paid, wrId: sd.b.id
+  });
+  $("sendDialog").close();
+};
 
 function openMapDialog(){
   const names = new Set(WR_DEFAULT_BOATS);
@@ -633,7 +742,7 @@ document.body.addEventListener("click", e => {
     store.putActive(l);
     store.delLog(id);
   }
-  if (act==="wrsend") { const b = state.waverez.find(x => String(x.id)===id); if (b) sendFromWR(b); return; }
+  if (act==="wrsend") { const b = state.waverez.find(x => String(x.id)===id); if (b) openSendDialog(b); return; }
   if (act==="edit") startEdit(r);
   if (act==="settime") openTimeDialog(r);
 });
