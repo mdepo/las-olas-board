@@ -6,7 +6,8 @@
 <title>Rental Board</title>
 <style>
   :root{
-    --purple:#e0438f; --purple-soft:#fde8f2; --purple-dark:#b02a6d;   /* boat cards (pink) */
+    --purple:#e0438f; --purple-soft:#fde8f2; --purple-dark:#b02a6d;   /* mini boat cards (pink) */
+    --phantom:#d12b2b; --phantom-soft:#fde2e2;                          /* Phantom boat cards (red) */
     --blue:#1f74d1; --blue-soft:#e6f0fc; --blue-dark:#155499;
     --ok:#1e9e5a; --warn:#e8a317; --bad:#d93636;
     --ink:#1c2330; --muted:#667085; --line:#e3e7ee; --bg:#f6f8fb; --card:#fff;
@@ -31,6 +32,7 @@
   .seg button{flex:1;min-width:64px;padding:11px 8px;font-size:15px;font-weight:600;border:2px solid #cfd6e0;background:#fff;border-radius:9px;cursor:pointer;color:var(--ink)}
   .seg button.on{color:#fff}
   .type-boat.on{background:var(--purple);border-color:var(--purple)}
+  .type-boat.on.phantom{background:var(--phantom);border-color:var(--phantom)}
   .type-paddle.on{background:var(--blue);border-color:var(--blue)}
   .seg.dur button.on{background:#0d3b66;border-color:#0d3b66}
   .row{display:flex;gap:10px}
@@ -51,6 +53,7 @@
   .chip{font-size:12px;font-weight:600;padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:#fff}
   .chip.avail{border-color:#bfe5cf;background:#eefaf3;color:#17703f}
   .chip.out{background:var(--purple);border-color:var(--purple);color:#fff}
+  .chip.out.phantom{background:var(--phantom);border-color:var(--phantom)}
   .chip.late{background:var(--bad);border-color:var(--bad);color:#fff}
 
   .board-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:10px;flex-wrap:wrap}
@@ -65,6 +68,8 @@
   .rcard.paddle{border-color:var(--blue);background:var(--blue-soft)}
   .rcard .tag{display:inline-block;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:#fff;padding:3px 8px;border-radius:6px}
   .rcard.boat .tag{background:var(--purple)}
+  .rcard.boat.phantom{border-color:var(--phantom);background:var(--phantom-soft)}
+  .rcard.boat.phantom .tag{background:var(--phantom)}
   .rcard.paddle .tag{background:var(--blue)}
   .rcard .name{font-size:20px;font-weight:800;margin:8px 0 2px;word-break:break-word}
   .rcard .equip{font-size:15px;font-weight:600}
@@ -110,6 +115,7 @@
   .lockbtn{margin-top:4px;background:none;border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:6px;font-size:12px;padding:2px 8px;cursor:pointer}
   .wrrow{display:grid;grid-template-columns:70px 1fr auto;gap:12px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-left:6px solid var(--blue);border-radius:10px;margin-bottom:8px;background:#fff}
   .wrrow.boat{border-left-color:var(--purple)}
+  .wrrow.boat.phantom{border-left-color:var(--phantom)}
   .wrrow.upcoming-soon{background:#fffbea}
   .wrtime{font-weight:800;font-size:16px}
   .wrname{font-weight:700;font-size:16px}
@@ -440,6 +446,9 @@ function fmtDur(ms){
 function fmtMins(min){ const h=Math.floor(min/60), m=min%60; return (h?h+" hr ":"")+(m?m+" min":"") || "0 min"; }
 
 /* ---------- form ---------- */
+const isPhantom = name => /phantom/i.test(String(name || ""));
+// The Boat button turns red while a Phantom is picked, pink for the minis.
+function paintBoatBtn(){ document.querySelector("#typeSeg .type-boat").classList.toggle("phantom", isPhantom($("boat").value)); }
 function boatsOut(exceptId){ return state.active.filter(r => r.type==="boat" && r.id!==exceptId).map(r => r.equipment); }
 
 function renderForm(){
@@ -454,6 +463,7 @@ function renderForm(){
   $("boat").innerHTML = BOATS.map(b => `<option value="${esc(b)}" ${out.includes(b)?"disabled":""}>${esc(b)}${out.includes(b)?" — OUT":""}</option>`).join("");
   if (cur && !out.includes(cur)) $("boat").value = cur;
   else { const first = BOATS.find(b => !out.includes(b)); if (first) $("boat").value = first; }
+  paintBoatBtn();
 
   $("durSeg").innerHTML = DURATIONS[form.type].map(d =>
     `<button type="button" data-min="${d.min??"custom"}" class="${(d.min===form.dur)||(d.min===null&&form.dur==="custom")?"on":""}">${d.label}</button>`).join("");
@@ -562,7 +572,7 @@ function render(){
     const r = state.active.find(x => x.type==="boat" && x.equipment===b);
     if (!r) return `<span class="chip avail">${b} · available</span>`;
     const st = statusOf(r,now);
-    return `<span class="chip ${st==="late"?"late":"out"}">${b} · ${esc(r.name)} · ${st==="late"?"LATE":"back "+fmtTime(r.dueAt)}</span>`;
+    return `<span class="chip ${st==="late"?"late":"out"} ${isPhantom(b)?"phantom":""}">${b} · ${esc(r.name)} · ${st==="late"?"LATE":"back "+fmtTime(r.dueAt)}</span>`;
   }).join("");
 
   // cards
@@ -573,7 +583,7 @@ function render(){
     const st = statusOf(r,now), left = r.dueAt - now;
     const pct = Math.max(0, Math.min(100, left / (r.dueAt - r.outAt) * 100));
     return `
-    <div class="rcard ${r.type} st-${st}">
+    <div class="rcard ${r.type} ${r.type==="boat" && isPhantom(r.equipment) ? "phantom" : ""} st-${st}">
       <span class="tag">${r.type==="boat"?"Boat":"Kayak / SUP"}</span>
       <button class="paidbadge ${r.paid?"paid":"unpaid"}" data-act="paid" data-id="${r.id}" title="Tap to toggle">${r.paid?"PAID":"UNPAID"}</button>
       <div class="name">${esc(r.name)}</div>
@@ -666,7 +676,7 @@ function renderWR(now){
     const info = wrInfo(b);
     const soon = b.startAt - now < 30*60000;
     const needsMatch = info.type==="boat" && !info.boat;
-    return `<div class="wrrow ${info.type} ${soon?"upcoming-soon":""}">
+    return `<div class="wrrow ${info.type} ${info.type==="boat" && isPhantom(info.boat || b.resource) ? "phantom" : ""} ${soon?"upcoming-soon":""}">
       <div class="wrtime">${fmtTime(b.startAt)}</div>
       <div>
         <div class="wrname">${esc(b.name)}</div>
@@ -826,6 +836,7 @@ function openMapDialog(){
   $("mapDialog").showModal();
 }
 $("wrSettingsBtn").onclick = openMapDialog;
+$("boat").addEventListener("change", paintBoatBtn);
 
 /* ---------- + Add equipment ---------- */
 let eqType = "boat";
@@ -886,7 +897,7 @@ function renderLog(){
     ${[...state.log].reverse().map(r => {
       const lateMin = Math.round((r.inAt - r.dueAt)/60000);
       return `<tr>
-        <td><span class="dot" style="background:${r.type==="boat"?"var(--purple)":"var(--blue)"}"></span>${esc(r.name)}</td>
+        <td><span class="dot" style="background:${r.type!=="boat" ? "var(--blue)" : isPhantom(r.equipment) ? "var(--phantom)" : "var(--purple)"}"></span>${esc(r.name)}</td>
         <td>${esc(r.equipment)}</td><td>${fmtTime(r.outAt)}</td><td>${fmtTime(r.dueAt)}</td><td>${fmtTime(r.inAt)}</td>
         <td>${lateMin>0?`<span class="late-txt">${lateMin} min</span>`:"—"}</td>
         <td>${r.paid?"✅":`<span class="late-txt">Unpaid</span>`}</td>
