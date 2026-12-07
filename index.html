@@ -100,11 +100,6 @@
   th{font-size:11px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted)}
   .dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:middle}
   .late-txt{color:var(--bad);font-weight:700}
-  .lblplus{display:flex;align-items:center;gap:8px}
-  .plusbtn{width:24px;height:24px;border-radius:50%;border:0;background:var(--ink);color:#fff;font-size:17px;font-weight:700;line-height:24px;padding:0;cursor:pointer}
-  .plusbtn:hover{background:var(--blue)}
-  .eqrow{display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-top:1px solid var(--line);font-size:14px}
-  .eqdot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px}
   .payinfo{margin-top:8px;font-size:13px;color:var(--muted)}
   .payinfo b{color:var(--ink)}
   .linkbtn{background:none;border:0;color:var(--blue);cursor:pointer;font-size:13px;font-weight:600;padding:0}
@@ -170,13 +165,17 @@
       </div>
 
       <div id="boatWrap">
-        <label class="lblplus">Boat <button type="button" class="plusbtn" data-act="equipadd" data-kind="boat" title="Add new equipment">+</button></label>
+        <label>Boat</label>
         <select id="boat"></select>
       </div>
       <div id="paddleWrap">
-        <label class="lblplus">Equipment <button type="button" class="plusbtn" data-act="equipadd" data-kind="paddle" title="Add new equipment">+</button></label>
+        <label>Equipment</label>
         <div class="row">
-          <select id="paddleItem" style="flex:3"></select>
+          <select id="paddleItem" style="flex:3">
+            <option>Paddle Board</option>
+            <option>Single Kayak</option>
+            <option>Double Kayak</option>
+          </select>
           <input id="qty" type="number" min="1" value="1" title="How many" style="flex:1">
         </div>
       </div>
@@ -266,7 +265,7 @@
   <div id="sdPaddleWrap">
     <label>Equipment</label>
     <div class="row">
-      <select id="sdItem" style="flex:3"></select>
+      <select id="sdItem" style="flex:3"><option>Paddle Board</option><option>Single Kayak</option><option>Double Kayak</option></select>
       <input id="sdQty" type="number" min="1" value="1" style="flex:1">
     </div>
   </div>
@@ -297,24 +296,6 @@
     <button type="button" id="sdSend" class="checkin">Send Out ✓</button>
   </div>
   <div style="text-align:center;margin-top:10px"><button type="button" class="linkbtn" id="sdMore">Change other details…</button></div>
-</dialog>
-
-<dialog id="equipDialog" style="width:min(440px,92vw)">
-  <h3 style="margin:0 0 4px">Add equipment</h3>
-  <div style="color:var(--muted);font-size:14px">New equipment shows up on everyone's board.</div>
-  <div class="typeseg" id="eqType" style="margin-top:12px">
-    <button type="button" class="type-boat" data-type="boat">Boat</button>
-    <button type="button" class="type-paddle" data-type="paddle">Kayak / Paddle Board</button>
-  </div>
-  <label>Name</label>
-  <input id="eqName" type="text" maxlength="30" placeholder="e.g. Green Mini">
-  <div id="eqColorWrap"><label>Card color dot</label><input id="eqColor" type="color" value="#2e9e5b" style="width:64px;height:40px;padding:2px"></div>
-  <div id="eqErr" style="color:var(--bad);font-weight:600;font-size:14px;min-height:18px;margin-top:6px"></div>
-  <div id="eqList" style="margin-top:4px"></div>
-  <div class="actions" style="margin-top:12px">
-    <button type="button" id="eqCancel">Close</button>
-    <button type="button" id="eqSave" class="checkin">Add</button>
-  </div>
 </dialog>
 
 <dialog id="mapDialog" style="width:min(460px,92vw)">
@@ -352,9 +333,7 @@ const FIREBASE_CONFIG = {
   appId: "1:653668196250:web:b9d68fd71fe23023ef2423"
 };
 
-const BASE_BOATS = ["Red Mini","Purple Mini","Silver Mini","Orange Mini","Blue Mini","Seafoam Mini","Blue Phantom","Grey Phantom"];
-const BASE_PADDLE = ["Paddle Board","Single Kayak","Double Kayak"];
-let BOATS = [...BASE_BOATS], PADDLE = [...BASE_PADDLE];
+const BOATS = ["Red Mini","Purple Mini","Silver Mini","Orange Mini","Blue Mini","Seafoam Mini","Blue Phantom","Grey Phantom"];
 const DURATIONS = {
   boat:   [{label:"1 hr",min:60},{label:"2 hr",min:120},{label:"3 hr",min:180},{label:"Custom",min:null}],
   paddle: [{label:"90 min",min:90},{label:"Custom",min:null}]
@@ -362,7 +341,7 @@ const DURATIONS = {
 const WARN_MIN = 15;           // turns yellow at 15 minutes left
 const KEY = "lasOlasRentalBoard.v1";
 
-let state = { active:[], log:[], waverez:[], boatMap:{}, wrHidden:{}, equipment:{} };
+let state = { active:[], log:[], waverez:[], boatMap:{}, wrHidden:{} };
 let showRemoved = false;
 let form = { type:"boat", dur:60, paid:false, editing:null };
 let filter = "all";
@@ -377,8 +356,8 @@ function setConn(kind){
 }
 function localStore(){
   const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {active:[],log:[]}; } catch { return {active:[],log:[]}; } };
-  const write = () => { try { localStorage.setItem(KEY, JSON.stringify({active:state.active, log:state.log, boatMap:state.boatMap, wrHidden:state.wrHidden, equipment:state.equipment})); } catch {} };
-  const s = read(); state.active = s.active || []; state.log = s.log || []; state.boatMap = s.boatMap || {}; state.wrHidden = s.wrHidden || {}; state.equipment = s.equipment || {};
+  const write = () => { try { localStorage.setItem(KEY, JSON.stringify({active:state.active, log:state.log, boatMap:state.boatMap, wrHidden:state.wrHidden})); } catch {} };
+  const s = read(); state.active = s.active || []; state.log = s.log || []; state.boatMap = s.boatMap || {}; state.wrHidden = s.wrHidden || {};
   window.addEventListener("storage", () => { const s = read(); state.active = s.active||[]; state.log = s.log||[]; render(); renderForm(); });
   const done = () => { write(); render(); renderForm(); };
   setConn("local");
@@ -391,8 +370,6 @@ function localStore(){
     setBoatMap: m => { state.boatMap = m; done(); },
     hideWR: id => { state.wrHidden = { ...state.wrHidden, [id]: Date.now() }; done(); },
     unhideWR: ids => { const h = { ...state.wrHidden }; ids.forEach(i => delete h[i]); state.wrHidden = h; done(); },
-    putEquip: e => { state.equipment = { ...state.equipment, [e.id]: e }; done(); },
-    delEquip: id => { const q = { ...state.equipment }; delete q[id]; state.equipment = q; done(); },
   };
 }
 let fb = null;
@@ -416,7 +393,6 @@ function firebaseStore(){
     state.waverez = Object.values(v.waverez || {});
     state.boatMap = (v.settings && v.settings.boatMap) || {};
     state.wrHidden = (v.settings && v.settings.wrHidden) || {};
-    state.equipment = (v.settings && v.settings.equipment) || {};
     if (first) { first = false; markOverdueSeen(); }
     render(); renderForm();
   }, e => { setConn("offline"); console.error(e); });
@@ -430,8 +406,6 @@ function firebaseStore(){
     setBoatMap: m => set(ref(db, `${ROOT}/settings/boatMap`), m).catch(fail),
     hideWR: id => set(ref(db, `${ROOT}/settings/wrHidden/${id}`), Date.now()).catch(fail),
     unhideWR: ids => Promise.all(ids.map(i => remove(ref(db, `${ROOT}/settings/wrHidden/${i}`)))).catch(fail),
-    putEquip: e => set(ref(db, `${ROOT}/settings/equipment/${e.id}`), e).catch(fail),
-    delEquip: id => remove(ref(db, `${ROOT}/settings/equipment/${id}`)).catch(fail),
   };
 }
 
@@ -456,8 +430,6 @@ function renderForm(){
   $("boatWrap").style.display = form.type==="boat" ? "" : "none";
   $("paddleWrap").style.display = form.type==="paddle" ? "" : "none";
 
-  syncEquipment();
-  if ($("equipDialog").open) renderEquipDialog();
   const out = boatsOut(form.editing);
   const cur = $("boat").value;
   $("boat").innerHTML = BOATS.map(b => `<option value="${esc(b)}" ${out.includes(b)?"disabled":""}>${esc(b)}${out.includes(b)?" — OUT":""}</option>`).join("");
@@ -715,17 +687,6 @@ function sendFromWR(b){
 }
 
 /* ---------- Send Out picker for WaveRez bookings ---------- */
-// Built-in equipment plus anything added with the + button.
-function syncEquipment(){
-  const extra = Object.values(state.equipment || {});
-  BOATS = BASE_BOATS.concat(extra.filter(e => e.type==="boat").map(e => e.name));
-  PADDLE = BASE_PADDLE.concat(extra.filter(e => e.type==="paddle").map(e => e.name));
-  extra.forEach(e => { if (e.type==="boat") BOAT_COLORS[e.name] = e.color || "#888"; });
-  ["paddleItem","sdItem"].forEach(id => {
-    const el = $(id), cur = el.value, html = PADDLE.map(n => `<option>${esc(n)}</option>`).join("");
-    if (el.dataset.list !== html) { el.innerHTML = html; el.dataset.list = html; if (PADDLE.includes(cur)) el.value = cur; }
-  });
-}
 const BOAT_COLORS = { "Red Mini":"#d93636", "Purple Mini":"#7b3fbf", "Silver Mini":"#b8c0ca", "Orange Mini":"#f08a24",
   "Blue Mini":"#1f74d1", "Seafoam Mini":"#5fd3b3", "Blue Phantom":"#1a4fa0", "Grey Phantom":"#6b7280" };
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2,6);
@@ -838,45 +799,6 @@ function openMapDialog(){
 $("wrSettingsBtn").onclick = openMapDialog;
 $("boat").addEventListener("change", paintBoatBtn);
 
-/* ---------- + Add equipment ---------- */
-let eqType = "boat";
-function renderEquipDialog(){
-  document.querySelectorAll("#eqType button").forEach(x => x.classList.toggle("on", x.dataset.type===eqType));
-  $("eqColorWrap").style.display = eqType==="boat" ? "" : "none";
-  $("eqName").placeholder = eqType==="boat" ? "e.g. Green Mini" : "e.g. Pedal Kayak";
-  const added = Object.values(state.equipment || {});
-  $("eqList").innerHTML = !added.length ? "" : `<label>Added equipment</label>` + added.map(e => `<div class="eqrow">
-      <span>${e.type==="boat" ? `<span class="eqdot" style="background:${esc(e.color||"#888")}"></span>` : "🛶 "}${esc(e.name)}</span>
-      <button type="button" class="linkbtn" style="color:var(--bad)" data-act="equipdel" data-id="${esc(e.id)}">Remove</button></div>`).join("");
-}
-function openEquipDialog(kind){
-  eqType = kind==="paddle" ? "paddle" : "boat";
-  $("eqName").value = ""; $("eqErr").textContent = "";
-  renderEquipDialog();
-  $("equipDialog").showModal();
-  $("eqName").focus();
-}
-$("eqType").onclick = e => { const x = e.target.closest("button"); if (!x) return; eqType = x.dataset.type; renderEquipDialog(); };
-$("eqCancel").onclick = () => $("equipDialog").close();
-$("eqSave").onclick = () => {
-  const name = $("eqName").value.trim().replace(/\s+/g, " ");
-  if (!name) { $("eqErr").textContent = "Type a name."; return; }
-  const all = BOATS.concat(PADDLE).map(n => n.toLowerCase());
-  if (all.includes(name.toLowerCase())) { $("eqErr").textContent = name + " is already on the list."; return; }
-  const e = { id: newId(), type: eqType, name, ...(eqType==="boat" ? { color: $("eqColor").value } : {}) };
-  store.putEquip(e);
-  $("equipDialog").close();
-  // Pick the new item in the form right away.
-  form.type = eqType; renderForm();
-  if (eqType==="boat") $("boat").value = name; else $("paddleItem").value = name;
-};
-$("eqName").addEventListener("keydown", e => { if (e.key==="Enter") { e.preventDefault(); $("eqSave").click(); } });
-function delEquip(id){
-  const e = (state.equipment || {})[id]; if (!e) return;
-  if (e.type==="boat" && boatsOut().includes(e.name)) { alert(e.name + " is out right now. Check it in first."); return; }
-  if (!confirm(`Remove ${e.name} from the equipment list?`)) return;
-  store.delEquip(id);
-}
 $("mapCancel").onclick = () => $("mapDialog").close();
 $("mapSave").onclick = () => {
   const m = {}, seen = {};
@@ -911,8 +833,6 @@ document.body.addEventListener("click", e => {
   const id = b.dataset.id, act = b.dataset.act;
   const r = state.active.find(x => x.id===id);
   if (act==="paid") store.putActive({ ...r, paid: !r.paid, paidManual: true });
-  if (act==="equipadd") { openEquipDialog(b.dataset.kind); return; }
-  if (act==="equipdel") { delEquip(id); return; }
   if (act==="add15" || act==="add30") {
     const m = act==="add15" ? 15 : 30;
     beeped.delete(id);
